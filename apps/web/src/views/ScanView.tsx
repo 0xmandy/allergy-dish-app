@@ -133,7 +133,22 @@ export default function ScanView({ userAllergens }: { userAllergens: string[] })
           </div>
         </div>
       )}
-      {error && <div style={{ color: '#B91C1C', marginTop: 8 }}>{error}</div>}
+      {error && (
+        <div style={{ color: '#B91C1C', marginTop: 8 }}>
+          {error}
+          <div style={{ marginTop: 8 }}>
+            <button onClick={async () => {
+              try {
+                const resp = await fetch(`${API_BASE}/api/dish/recognize?mock=1`)
+                const json = await resp.json()
+                if (json?.success) {
+                  navigate('/result', { state: { analysis: json.data, userAllergens } })
+                }
+              } catch {}
+            }} style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>Use demo result</button>
+          </div>
+        </div>
+      )}
       <div style={{ position: 'sticky', bottom: 12, marginTop: 16 }}>
         <button onClick={onAnalyze} disabled={loading} style={{ width: '100%', padding: '14px 16px', borderRadius: 14, border: 'none', background: '#111', color: '#fff', fontWeight: 700, cursor: 'pointer', opacity: loading ? 0.7 : 1 }}>
           {loading ? 'Analyzing…' : 'Analyze · 分析菜品'}
