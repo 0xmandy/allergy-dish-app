@@ -1,0 +1,7 @@
+name = "allergy-edge-api"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+
+[vars]
+OPENAI_BASE_URL = "https://api.getezclaw.com/v1"
+OPENAI_MODEL = "gpt-5.4"
