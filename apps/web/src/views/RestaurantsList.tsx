@@ -21,6 +21,7 @@ export default function RestaurantsList({ selectedAllergens, onSelect }: { selec
   const [loading, setLoading] = useState(false)
   const [list, setList] = useState<RestaurantItem[]>([])
   const [coords, setCoords] = useState<{ lat: number; lng: number }>({ lat: 31.1892, lng: 121.3354 })
+  const [radiusLabel, setRadiusLabel] = useState<string>('Within 500m')
 
   useEffect(() => {
     if (typeof navigator !== 'undefined' && navigator.geolocation) {
@@ -42,13 +43,35 @@ export default function RestaurantsList({ selectedAllergens, onSelect }: { selec
     setLoading(true)
     fetch(`http://localhost:4000/api/restaurants/nearby?lng=${coords.lng}&lat=${coords.lat}&radius=500`, { signal: ctrl.signal })
       .then((r) => r.json())
-      .then((json) => {
-        setLoading(false)
+      .then(async (json) => {
         if (!json?.success) {
+          setLoading(false)
           setError('未能获取周边餐厅信息')
           return
         }
-        setList(Array.isArray(json.data) ? (json.data as RestaurantItem[]) : [])
+        const arr = Array.isArray(json.data) ? (json.data as RestaurantItem[]) : []
+        if (arr.length === 0) {
+          try {
+            const r2 = await fetch(`http://localhost:4000/api/restaurants/nearby?lng=${coords.lng}&lat=${coords.lat}&radius=1000`, { signal: ctrl.signal })
+            const j2 = await r2.json()
+            setLoading(false)
+            if (j2?.success && Array.isArray(j2.data) && j2.data.length > 0) {
+              setList(j2.data as RestaurantItem[])
+              setRadiusLabel('Within 1km')
+            } else {
+              setList([])
+              setRadiusLabel('Within 500m')
+            }
+          } catch (e) {
+            setLoading(false)
+            setList([])
+            setRadiusLabel('Within 500m')
+          }
+        } else {
+          setLoading(false)
+          setList(arr)
+          setRadiusLabel('Within 500m')
+        }
       })
       .catch((e) => {
         if ((e as any)?.name === 'AbortError') return
@@ -74,7 +97,7 @@ export default function RestaurantsList({ selectedAllergens, onSelect }: { selec
     <div style={{ padding: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '8px 0 12px' }}>
         <div style={{ fontWeight: 700 }}>Nearby restaurants</div>
-        <div style={{ fontSize: 12, color: '#555' }}>Within 500m</div>
+        <div style={{ fontSize: 12, color: '#555' }}>{radiusLabel}</div>
       </div>
       {loading && <div style={{ padding: 12 }}>正在加载周边餐厅…</div>}
       {error && <div style={{ padding: 12, color: '#d4380d' }}>{error}</div>}

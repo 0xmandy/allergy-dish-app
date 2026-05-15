@@ -63,7 +63,8 @@ app.post('/api/dish/recognize', upload.single('image'), async (req: Request, res
     let source = '';
 
     if (openaiKey) {
-      const client = new OpenAI({ apiKey: openaiKey });
+      const baseURL = process.env.OPENAI_BASE_URL;
+      const client = new OpenAI({ apiKey: openaiKey, baseURL: baseURL || undefined });
       const model = process.env.OPENAI_MODEL || 'gpt-4o';
       const system = 'You are a culinary and allergen expert. Return ONLY a JSON object with keys: isFoodOrMenu, nonFoodHint, dish, ingredients, possibleAllergens, reasoning, zhStaffCard, enStaffCard. If the image is NOT a dish or a restaurant menu, set isFoodOrMenu=false and provide a short English nonFoodHint; keep other fields empty/neutral.';
       const schemaHint = 'Format strictly as {"isFoodOrMenu":true,"nonFoodHint":"","dish":{"name_cn":"","name_en":""},"ingredients":[],"possibleAllergens":[],"reasoning":"","zhStaffCard":"","enStaffCard":""}';
