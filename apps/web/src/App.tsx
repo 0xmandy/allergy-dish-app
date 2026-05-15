@@ -108,7 +108,7 @@ function ResultWrapper() {
   const state = (location && location.state) || {}
   return (
     <div style={{ background: '#FAFBFC', maxWidth: 520, margin: '0 auto', minHeight: '100vh' }}>
-      <ResultView userAllergens={state?.userAllergens || []} onBack={() => navigate('/')} />
+      <ResultView userAllergens={state?.userAllergens || []} analysis={state?.analysis} onBack={() => navigate('/')} />
     </div>
   )
 }

@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 // Simple client-side image compression to reduce size and speed up upload/LLM
-async function compressImage(file: File, maxSide = 1600, quality = 0.8): Promise<Blob> {
+async function compressImage(file: File, maxSide = 1024, quality = 0.75, maxBytes = 700 * 1024): Promise<Blob> {
   // Fallback: if not an image, return original
   if (!file.type.startsWith('image/')) return file
   const dataUrl: string = await new Promise((resolve, reject) => {
@@ -25,8 +25,13 @@ async function compressImage(file: File, maxSide = 1600, quality = 0.8): Promise
   canvas.height = h
   const ctx = canvas.getContext('2d')!
   ctx.drawImage(img, 0, 0, w, h)
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
-  return blob || file
+  let q = quality
+  let out: Blob | null = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', q))
+  for (let i = 0; i < 2 && out && out.size > maxBytes; i++) {
+    q = Math.max(0.5, q - 0.15)
+    out = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', q))
+  }
+  return out || file
 }
 
 export default function ScanView({ userAllergens }: { userAllergens: string[] }) {
@@ -45,7 +50,7 @@ export default function ScanView({ userAllergens }: { userAllergens: string[] })
     if (f) {
       // Optimistically show original preview, then replace with compressed preview
       setPreview(URL.createObjectURL(f))
-      compressImage(f, 1600, 0.8).then((b) => {
+      compressImage(f, 1024, 0.75).then((b) => {
         setUploadBlob(b)
         try { setPreview(URL.createObjectURL(b)) } catch {}
       }).catch(() => {
@@ -75,24 +80,29 @@ export default function ScanView({ userAllergens }: { userAllergens: string[] })
       fd.append('image', uploadFile)
       fd.append('userAllergens', JSON.stringify(userAllergens))
       fd.append('clientMeta', JSON.stringify({ ua: navigator.userAgent }))
-      const resp = await fetch(`${API_BASE}/api/dish/recognize`, { method: 'POST', body: fd })
+      const attempt = async (): Promise<Response> => {
+        const ctrl = new AbortController()
+        const timer = setTimeout(() => ctrl.abort(), 15000)
+        try {
+          return await fetch(`${API_BASE}/api/dish/recognize`, { method: 'POST', body: fd, signal: ctrl.signal })
+        } finally {
+          clearTimeout(timer)
+        }
+      }
+      let resp = await attempt()
+      if (!resp.ok && (resp.status === 429 || resp.status >= 500)) {
+        await new Promise((r) => setTimeout(r, 500))
+        resp = await attempt()
+      }
       if (!resp.ok) {
-        // Prefer server-provided JSON message when possible
         let serverMsg = ''
         try {
           const errJson = await resp.json()
           serverMsg = errJson?.message || errJson?.error || ''
         } catch {}
-
-        if (resp.status === 413) {
-          throw new Error(serverMsg || 'Image too large. Please choose a photo under 8MB or take a clearer, smaller image.')
-        }
-        if (resp.status === 415) {
-          throw new Error(serverMsg || 'Only image files are accepted. Please choose a valid photo.')
-        }
-        if (resp.status === 422) {
-          throw new Error(serverMsg || "This photo doesn't look like a dish or a restaurant menu. Please upload a clear photo of a dish or menu.")
-        }
+        if (resp.status === 413) throw new Error(serverMsg || 'Image too large. Please choose a photo under 8MB or take a clearer, smaller image.')
+        if (resp.status === 415) throw new Error(serverMsg || 'Only image files are accepted. Please choose a valid photo.')
+        if (resp.status === 422) throw new Error(serverMsg || "This photo doesn't look like a dish or a restaurant menu. Please upload a clear photo of a dish or menu.")
         throw new Error(serverMsg || 'Analyze failed. Please try again.')
       }
       const json = await resp.json()
@@ -107,15 +117,20 @@ export default function ScanView({ userAllergens }: { userAllergens: string[] })
 
   return (
     <div style={{ padding: 16 }}>
-      <div onClick={() => document.getElementById('filepick')?.click()} style={{ marginTop: 16, border: '1px dashed #d9d9d9', background: '#F7F7F8', borderRadius: 16, height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#666', flexDirection: 'column', cursor: 'pointer' }}>
-        <div style={{ fontSize: 28, marginBottom: 8 }}>📷</div>
-        <div style={{ fontWeight: 600 }}>Tap to choose or take a photo</div>
-        <div style={{ fontSize: 12, color: '#666', marginTop: 4 }}>Point at the Chinese name or photo · 指向中文菜名或菜品照片</div>
-      </div>
+      {!preview && (
+        <div onClick={() => document.getElementById('filepick')?.click()} style={{ marginTop: 16, border: '1px dashed #d9d9d9', background: '#F7F7F8', borderRadius: 16, height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#666', flexDirection: 'column', cursor: 'pointer' }}>
+          <div style={{ fontSize: 28, marginBottom: 8 }}>📷</div>
+          <div style={{ fontWeight: 600 }}>Tap to choose or take a photo</div>
+          <div style={{ fontSize: 12, color: '#666', marginTop: 4 }}>Point at the Chinese name or photo · 指向中文菜名或菜品照片</div>
+        </div>
+      )}
       <input id="filepick" type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={onPick} />
       {preview && (
         <div style={{ marginTop: 12 }}>
           <img src={preview} style={{ width: '100%', maxHeight: 320, objectFit: 'cover', borderRadius: 12, border: '1px solid #eee' }} />
+          <div style={{ marginTop: 8 }}>
+            <button onClick={() => document.getElementById('filepick')?.click()} style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #ddd', background: '#fff', cursor: 'pointer' }}>Change photo</button>
+          </div>
         </div>
       )}
       {error && <div style={{ color: '#B91C1C', marginTop: 8 }}>{error}</div>}

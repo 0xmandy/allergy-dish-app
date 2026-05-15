@@ -108,6 +108,7 @@ export default function RestaurantsList({ selectedAllergens, onSelect }: { selec
           const distance = item.distance ? `${item.distance}m` : ''
           const namePrimary = item.name_en || item.name
           const nameSecondary = item.name_zh || item.name
+          const hoursLabel = item.hours ? `Open ${String(item.hours).replace('-', '–')}` : 'Unspecified'
           return (
             <button key={item.id} onClick={() => onSelect(item)} style={{ width: '100%', textAlign: 'left', background: '#fff', border: '1px solid #f0f0f0', borderRadius: 14, padding: 12, display: 'flex', gap: 12, alignItems: 'flex-start', marginBottom: 10, cursor: 'pointer' }}>
               <div style={{ width: 36, height: 36, borderRadius: 10, background: '#EEF2FF', color: '#4F46E5', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>🍽️</div>
@@ -119,7 +120,8 @@ export default function RestaurantsList({ selectedAllergens, onSelect }: { selec
                   </div>
                   <div style={{ color: '#bbb' }}>{'>'}</div>
                 </div>
-                <div style={{ fontSize: 12, color: '#666', marginTop: 6 }}>{distance}{distance && ' · '}{item.hours || 'Unspecified'}</div>
+                <div style={{ fontSize: 12, color: '#666', marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.address}</div>
+                <div style={{ fontSize: 12, color: '#666', marginTop: 4 }}>{distance}{distance && ' · '}{hoursLabel}</div>
                 <div style={{ marginTop: 8 }}>
                   <span style={{ fontSize: 12, padding: '2px 8px', borderRadius: 999, ...tagStyle(tag.type) }}>{tag.emoji ? `${tag.emoji} ` : ''}{tag.en} · {tag.zh}</span>
                 </div>
