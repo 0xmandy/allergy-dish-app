@@ -17,6 +17,7 @@ export type RestaurantItem = {
 }
 
 export default function RestaurantsList({ selectedAllergens, onSelect }: { selectedAllergens: string[]; onSelect: (r: RestaurantItem) => void }) {
+  const API_BASE = (import.meta as any).env?.VITE_API_BASE || 'http://localhost:4000'
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [list, setList] = useState<RestaurantItem[]>([])
@@ -41,7 +42,7 @@ export default function RestaurantsList({ selectedAllergens, onSelect }: { selec
   useEffect(() => {
     const ctrl = new AbortController()
     setLoading(true)
-    fetch(`http://localhost:4000/api/restaurants/nearby?lng=${coords.lng}&lat=${coords.lat}&radius=500`, { signal: ctrl.signal })
+    fetch(`${API_BASE}/api/restaurants/nearby?lng=${coords.lng}&lat=${coords.lat}&radius=500`, { signal: ctrl.signal })
       .then((r) => r.json())
       .then(async (json) => {
         if (!json?.success) {
@@ -52,7 +53,7 @@ export default function RestaurantsList({ selectedAllergens, onSelect }: { selec
         const arr = Array.isArray(json.data) ? (json.data as RestaurantItem[]) : []
         if (arr.length === 0) {
           try {
-            const r2 = await fetch(`http://localhost:4000/api/restaurants/nearby?lng=${coords.lng}&lat=${coords.lat}&radius=1000`, { signal: ctrl.signal })
+            const r2 = await fetch(`${API_BASE}/api/restaurants/nearby?lng=${coords.lng}&lat=${coords.lat}&radius=1000`, { signal: ctrl.signal })
             const j2 = await r2.json()
             setLoading(false)
             if (j2?.success && Array.isArray(j2.data) && j2.data.length > 0) {
