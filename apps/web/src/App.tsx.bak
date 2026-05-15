@@ -1,0 +1,339 @@
+import React, { useEffect, useRef, useState } from 'react'
+import RestaurantsList, { type RestaurantItem } from './views/RestaurantsList'
+import ScanView from './views/ScanView'
+import ResultView from './views/ResultView'
+import { Chips } from './components/Chips'
+import { Segmented } from './components/Segmented'
+
+// Removed unused CENTER constant as map was deprecated in PRD v1
+
+function Tabs({ active, onChange }: { active: string; onChange: (k: string) => void }) {
+  return (
+    <div style={{ display: 'flex', borderBottom: '1px solid #eee' }}>
+      {[
+        { key: 'restaurants', label: 'Restaurants' },
+        { key: 'scan', label: 'Scan' },
+      ].map((t) => (
+        <button
+          key={t.key}
+          onClick={() => onChange(t.key)}
+          style={{
+            flex: 1,
+            padding: '12px 0',
+            border: 'none',
+            background: active === t.key ? '#1677ff' : 'transparent',
+            color: active === t.key ? '#fff' : '#333',
+            fontWeight: 600,
+            cursor: 'pointer',
+          }}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function RestaurantsTab() {
+  const mapRef = useRef<HTMLDivElement | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [list, setList] = useState<any[]>([])
+
+  const amapKey = import.meta.env.VITE_AMAP_KEY as string | undefined
+  const amapSec = import.meta.env.VITE_AMAP_SECURITY_CODE as string | undefined
+
+  useEffect(() => {
+    if (!amapKey) {
+      setError('缺少 VITE_AMAP_KEY，请在 apps/web/.env.local 配置。')
+      return
+    }
+    // 安全码全局设置
+    if (amapSec) {
+      // @ts-ignore
+      window._AMapSecurityConfig = { securityJsCode: amapSec }
+    }
+
+    let map: any
+    setLoading(true)
+    AMapLoader.load({
+      key: amapKey,
+      version: '2.0',
+    })
+      .then((AMap: any) => {
+        if (!mapRef.current) return
+        map = new AMap.Map(mapRef.current, {
+          viewMode: '2D',
+          zoom: 16,
+          center: [CENTER.lng, CENTER.lat],
+        })
+        const marker = new AMap.Marker({ position: [CENTER.lng, CENTER.lat] })
+        map.add(marker)
+        // 获取后端聚合的附近餐厅（含照片/营业时间）
+        fetch(`http://localhost:4000/api/restaurants/nearby?lng=${CENTER.lng}&lat=${CENTER.lat}&radius=500`)
+          .then((r) => r.json())
+          .then((json) => {
+            setLoading(false)
+            if (!json?.success) {
+              setError('未能获取周边餐厅信息')
+              return
+            }
+            setList(Array.isArray(json.data) ? json.data : [])
+          })
+          .catch((e) => {
+            setLoading(false)
+            setError('未能获取周边餐厅信息')
+          })
+      })
+      .catch((e: any) => {
+        setLoading(false)
+        setError('加载高德地图失败：' + (e?.message || e))
+      })
+
+    return () => {
+      if (map) map.destroy?.()
+    }
+  }, [amapKey, amapSec])
+
+  return (
+    <div style={{ padding: 12 }}>
+      <div style={{ fontSize: 12, color: '#666', marginBottom: 8 }}>📍 You are at Shanghai Hongqiao Ali Center (T2)</div>
+      <div ref={mapRef} style={{ width: '100%', height: 200, borderRadius: 8, overflow: 'hidden', border: '1px solid #eee' }} />
+
+      {loading && <div style={{ padding: 12 }}>正在加载周边餐厅…</div>}
+      {error && <div style={{ padding: 12, color: '#d4380d' }}>{error}</div>}
+
+      <div style={{ marginTop: 12, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        {list.map((item) => {
+          const name = item.name as string
+          const address = (item.address as string) || '地址未知'
+          const distance = item.distance ? `${item.distance} m` : ''
+          const hours = item.hours || 'Unspecified'
+          const photoUrl = (item.photo as string) || ''
+          const cate = (item.type as string | undefined)?.split(';')?.[0] || '餐饮服务'
+          const pops = Array.isArray((item as any).popularDishes) ? (item as any).popularDishes as Array<{ id: string; name_cn: string; name_en: string }> : []
+          const popsText = pops.slice(0, 3).map(p => p.name_cn).join('、')
+          return (
+            <div key={item.id} style={{ border: '1px solid #eee', borderRadius: 12, overflow: 'hidden', background: '#fff' }}>
+              {photoUrl ? (
+                <div style={{ position: 'relative', width: '100%', height: 110, background: '#f5f5f5' }}>
+                  <img src={photoUrl} alt={name} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                  {distance && (
+                    <div style={{ position: 'absolute', right: 8, top: 8, padding: '2px 6px', fontSize: 11, background: 'rgba(0,0,0,0.55)', color: '#fff', borderRadius: 999 }}>
+                      {distance}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div style={{ position: 'relative', width: '100%', height: 110, background: 'linear-gradient(135deg,#e6f4ff,#fafafa)' }}>
+                  <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#1677ff', fontSize: 28 }}>🏪</div>
+                  {distance && (
+                    <div style={{ position: 'absolute', right: 8, top: 8, padding: '2px 6px', fontSize: 11, background: 'rgba(0,0,0,0.55)', color: '#fff', borderRadius: 999 }}>
+                      {distance}
+                    </div>
+                  )}
+                </div>
+              )}
+              <div style={{ padding: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                  <div style={{ fontWeight: 700, fontSize: 14, lineHeight: '18px', color: '#1f1f1f', flex: 1, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{name}</div>
+                  <div style={{ fontSize: 11, color: '#1677ff', background: '#e6f4ff', padding: '2px 6px', borderRadius: 999, flexShrink: 0 }}>{cate}</div>
+                </div>
+                <div style={{ fontSize: 12, color: '#555', marginTop: 4, minHeight: 34, overflow: 'hidden' }}>{address}</div>
+                <div style={{ fontSize: 12, color: '#888', marginTop: 6 }}>Hours: {hours}</div>
+                {pops.length > 0 && (
+                  <div style={{ fontSize: 12, color: '#555', marginTop: 6 }}>Popular: {popsText}</div>
+                )}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      <div style={{ fontSize: 11, color: '#999', marginTop: 12 }}>For reference only. 数据来自高德POI（含部分商家照片），营业时间可能缺失或不准确。</div>
+    </div>
+  )
+}
+
+function ScanTab() {
+  const [file, setFile] = useState<File | null>(null)
+  const [preview, setPreview] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [result, setResult] = useState<any | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const onPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0] || null
+    setFile(f)
+    setResult(null)
+    setError(null)
+    if (f) {
+      const url = URL.createObjectURL(f)
+      setPreview(url)
+    } else {
+      setPreview(null)
+    }
+  }
+
+  const onUpload = async () => {
+    if (!file) return
+    setLoading(true)
+    setError(null)
+    setResult(null)
+    try {
+      const fd = new FormData()
+      fd.append('image', file)
+      fd.append('userAllergens', JSON.stringify(['peanuts']))
+      fd.append('clientMeta', JSON.stringify({ ua: navigator.userAgent, netType: 'unknown' }))
+      const resp = await fetch('http://localhost:4000/api/dish/recognize', { method: 'POST', body: fd })
+      const json = await resp.json()
+      if (!json.success) throw new Error(json.error || 'recognize_failed')
+      setResult(json.data)
+    } catch (e: any) {
+      setError(e?.message || String(e))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div style={{ padding: 16 }}>
+      <div style={{ textAlign: 'center', marginTop: 12 }}>
+        <button
+          onClick={() => document.getElementById('filepick')?.click()}
+          style={{
+            width: 140,
+            height: 140,
+            borderRadius: '50%',
+            background: 'linear-gradient(135deg,#0958d9,#1677ff)',
+            boxShadow: '0 8px 24px rgba(22,119,255,0.35), inset 0 1px 0 rgba(255,255,255,0.25)',
+            color: '#fff',
+            fontWeight: 700,
+            border: 'none',
+            cursor: 'pointer',
+          }}
+        >
+          📷 Scan
+        </button>
+      </div>
+      <div style={{ textAlign: 'center', marginTop: 8 }}>
+        <input id="filepick" type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={onPick} />
+        <div style={{ fontSize: 12, color: '#666' }}>支持拍照或从相册选择（≤1MB）</div>
+      </div>
+
+      {preview && (
+        <div style={{ marginTop: 16, textAlign: 'center' }}>
+          <img src={preview} style={{ maxWidth: '100%', borderRadius: 12, border: '1px solid #eee' }} />
+        </div>
+      )}
+
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 16 }}>
+        <button onClick={onUpload} disabled={!file || loading} style={{ padding: '10px 16px', borderRadius: 12, border: 'none', background: '#1677ff', color: '#fff', fontWeight: 600, cursor: 'pointer' }}>
+          {loading ? '识别中…' : '上传识别'}
+        </button>
+      </div>
+
+      {error && <div style={{ color: '#d4380d', marginTop: 12, textAlign: 'center' }}>{error}</div>}
+
+      {result && (
+        <div style={{ marginTop: 16, padding: 12, border: '1px solid #eee', borderRadius: 12 }}>
+          <div style={{ fontWeight: 700, marginBottom: 8 }}>结果</div>
+          <div>是否安全: {String(result.isSafe)}</div>
+          <div>处理耗时: {result.processingTime} ms</div>
+          <div style={{ marginTop: 8, fontSize: 12, color: '#555' }}>确认卡（示意）:</div>
+          <div style={{ marginTop: 4, padding: 12, border: '2px dashed #91caff', borderRadius: 8, background: '#fff' }}>{result.staffCardText}</div>
+        </div>
+      )}
+
+      <div style={{ fontSize: 11, color: '#999', marginTop: 16, textAlign: 'center' }}>For reference only. 实际识别逻辑将接入 DiningBench + LLM 兜底。</div>
+    </div>
+  );
+}
+
+export default function App() {
+  const [active, setActive] = useState<'restaurants' | 'scan'>('restaurants')
+  const [route, setRoute] = useState<'main' | 'result'>('main')
+  const [selectedAllergens, setSelectedAllergens] = useState<string[]>([])
+  const [selectedDiets, setSelectedDiets] = useState<string[]>([])
+  const [selectedRestaurant, setSelectedRestaurant] = useState<RestaurantItem | null>(null)
+
+  const toggle = (list: string[], key: string, setList: (v: string[]) => void) => {
+    setList(list.includes(key) ? list.filter((k) => k !== key) : [...list, key])
+  }
+
+  // Persist selections to localStorage
+  useEffect(() => {
+    try {
+      const a = localStorage.getItem('selectedAllergens')
+      const d = localStorage.getItem('selectedDiets')
+      if (a) setSelectedAllergens(JSON.parse(a))
+      if (d) setSelectedDiets(JSON.parse(d))
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    try { localStorage.setItem('selectedAllergens', JSON.stringify(selectedAllergens)) } catch {}
+  }, [selectedAllergens])
+  useEffect(() => {
+    try { localStorage.setItem('selectedDiets', JSON.stringify(selectedDiets)) } catch {}
+  }, [selectedDiets])
+
+  if (route === 'result') {
+    return (
+      <div style={{ maxWidth: 520, margin: '0 auto', minHeight: '100vh', background: '#FAFBFC' }}>
+        <ResultView onBack={() => setRoute('main')} />
+      </div>
+    )
+  }
+
+  return (
+    <div style={{ maxWidth: 520, margin: '0 auto', minHeight: '100vh', background: 'radial-gradient(ellipse at 50% 0%, #e6f4ff 0%, #fafbfc 50%)' }}>
+      <div style={{ padding: 12 }}>
+        <div style={{ textAlign: 'center', marginTop: 8, marginBottom: 6 }}>
+          <div style={{ fontSize: 18, fontWeight: 800 }}>Eat safe in China</div>
+          <div style={{ fontSize: 12, color: '#666', marginTop: 4 }}>Tap your allergens and diet, then scan or browse</div>
+        </div>
+        <Chips
+          title="ALLERGENS · 过敏原"
+          items={[
+            { key: 'shellfish', en: 'Shellfish', zh: '贝类' },
+            { key: 'soy', en: 'Soy', zh: '大豆' },
+            { key: 'nuts', en: 'Nuts', zh: '坚果' },
+            { key: 'dairy', en: 'Dairy', zh: '乳制品' },
+            { key: 'gluten', en: 'Gluten', zh: '麸质' },
+            { key: 'peanuts', en: 'Peanuts', zh: '花生' },
+            { key: 'eggs', en: 'Eggs', zh: '鸡蛋' },
+            { key: 'seafood', en: 'Seafood', zh: '海鲜' },
+          ]}
+          selected={selectedAllergens}
+          onToggle={(k) => toggle(selectedAllergens, k, setSelectedAllergens)}
+        />
+        <Chips
+          title="DIET · 饮食偏好"
+          items={[
+            { key: 'vegetarian', en: 'Vegetarian', zh: '素食' },
+            { key: 'vegan', en: 'Vegan', zh: '纯素' },
+            { key: 'halal', en: 'Halal', zh: '清真' },
+            { key: 'hindu', en: 'Hindu', zh: '印度教' },
+          ]}
+          selected={selectedDiets}
+          onToggle={(k) => toggle(selectedDiets, k, setSelectedDiets)}
+        />
+        <Segmented active={active} onChange={(k) => setActive(k)} />
+      </div>
+
+      {active === 'restaurants' ? (
+        <RestaurantsList
+          selectedAllergens={selectedAllergens}
+          onSelect={(r) => {
+            setSelectedRestaurant(r)
+            setActive('scan')
+          }}
+        />
+      ) : (
+        <ScanView onAnalyze={() => setRoute('result')} />
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,122 @@
+// Prisma schema for SQLite (MVP)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model Allergen {
+  code             String   @id
+  name_cn          String
+  name_en          String
+  severity_default String
+  dishIngredients  DishIngredient[]
+  recognitionHits  RecognitionDetectedAllergen[]
+}
+
+model Dish {
+  id              String           @id
+  name_cn         String
+  name_en         String
+  cuisine         String
+  aliases         DishAlias[]
+  ingredients     DishIngredient[]
+  restaurantLinks RestaurantPopularDish[]
+  sessions        RecognitionSession[]
+}
+
+model DishAlias {
+  id      String @id @default(cuid())
+  dish    Dish   @relation(fields: [dishId], references: [id])
+  dishId  String
+  alias   String
+
+  @@unique([dishId, alias])
+}
+
+model Ingredient {
+  id          String           @id @default(cuid())
+  name_cn     String
+  name_en     String
+  dishes      DishIngredient[]
+}
+
+model DishIngredient {
+  dish        Dish       @relation(fields: [dishId], references: [id])
+  dishId      String
+  ingredient  Ingredient @relation(fields: [ingredientId], references: [id])
+  ingredientId String
+  is_allergen Boolean
+  allergen    Allergen?  @relation(fields: [allergenCode], references: [code])
+  allergenCode String?
+
+  @@id([dishId, ingredientId])
+}
+
+model RestaurantCache {
+  id             String  @id @default(cuid())
+  amap_poi_id    String  @unique
+  name_cn        String
+  name_en        String?
+  address        String
+  lat            Float
+  lng            Float
+  business_hours String
+  source         String  @default("amap")
+  last_seen_at   DateTime
+  popularDishes  RestaurantPopularDish[]
+}
+
+model RestaurantPopularDish {
+  restaurant   RestaurantCache @relation(fields: [restaurantId], references: [id])
+  restaurantId String
+  dish         Dish            @relation(fields: [dishId], references: [id])
+  dishId       String
+
+  @@id([restaurantId, dishId])
+}
+
+model TranslationCache {
+  id               String   @id @default(cuid())
+  source_text_hash String
+  source_lang      String
+  target_lang      String
+  translated_text  String
+  provider         String
+  created_at       DateTime @default(now())
+  last_used_at     DateTime @default(now())
+
+  @@unique([source_text_hash, source_lang, target_lang])
+}
+
+model RecognitionSession {
+  request_id         String   @id
+  created_at         DateTime @default(now())
+  source             String
+  processing_time_ms Int
+  dish               Dish?    @relation(fields: [dishId], references: [id])
+  dishId             String?
+  is_safe            Boolean
+  detectedAllergens  RecognitionDetectedAllergen[]
+}
+
+model RecognitionDetectedAllergen {
+  request   RecognitionSession @relation(fields: [requestId], references: [request_id])
+  requestId String
+  allergen  Allergen           @relation(fields: [allergenCode], references: [code])
+  allergenCode String
+
+  @@id([requestId, allergenCode])
+}
+
+model UsageCounter {
+  key         String
+  period_type String
+  value_int   Int
+
+  @@id([key, period_type])
+}
